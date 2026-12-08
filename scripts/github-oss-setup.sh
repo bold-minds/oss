@@ -40,6 +40,10 @@ fi
 # .github/workflows/test.yaml.
 REQUIRED_CHECK="ci-ok"
 
+# Branch protection below asks for one approving review. enforce_admins
+# stays false so that a repository with a single maintainer, who cannot
+# approve their own pull requests, can still merge as an admin.
+
 STEPS=()
 RESULTS=()
 FAILED=0
@@ -93,7 +97,7 @@ run_step "Branch protection on main (requires $REQUIRED_CHECK)" \
     "strict": true,
     "contexts": ["$REQUIRED_CHECK"]
   },
-  "enforce_admins": true,
+  "enforce_admins": false,
   "required_pull_request_reviews": {
     "required_approving_review_count": 1,
     "dismiss_stale_reviews": true,
