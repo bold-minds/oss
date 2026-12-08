@@ -7,14 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Reusable workflows `.github/workflows/go-library.yml` and
+  `go-codeql.yml`. Libraries call them instead of copying CI; the two
+  caller files a library needs are in `template/caller/`, with
+  `coverage-gist-id` and `coverage-floor` as the only per-repo values.
+  This repository's own `test.yaml` and `codeql.yml` call them too.
+- `scripts/readmecheck`: every Go block in `README.md` that is a
+  complete program must compile against the module, and print exactly
+  the block after an `Output:` line when there is one. CI runs it for
+  every library; `validate.sh` runs it locally.
+- `scripts/github-oss-setup.sh` adds the actions CI needs
+  (`golangci/*`, `schneegans/dynamic-badges-action@*`) to repositories
+  that allow only selected actions, keeping their existing patterns.
+- `GIST_TOKEN_FILE=<file> scripts/github-oss-setup.sh` sets up the
+  coverage badge: creates the gist, sets the `GIST_TOKEN` secret, and
+  prints the gist id and README badge line.
+
 ### Changed
-- CI is now one workflow meant to be copied unchanged into every
-  bold-minds Go library, with two per-repo values (`COVERAGE_GIST_ID`,
-  `COVERAGE_FLOOR`). Jobs: lint (gofmt, go vet, go mod tidy,
-  golangci-lint v2.15.0), test (Linux, macOS, Windows on the `go.mod`
-  version and stable Go; race detector on Linux; benchmark smoke run;
-  coverage floor and gist badge), govulncheck, and `ci-ok` as the single
-  required check. Actions are pinned to commit SHAs.
+- CI jobs: lint (gofmt, go vet, go mod tidy, golangci-lint v2.15.0,
+  README examples), test (Linux, macOS, Windows on the `go.mod` version
+  and stable Go; race detector on Linux; benchmark smoke run; coverage
+  floor and gist badge), govulncheck, and `ci-ok` as the single required
+  check. Actions are pinned to commit SHAs.
+- The required check is now `ci / ci-ok` (the `ci-ok` job called from
+  the job named `ci`); the setup script requires that name.
+- CI lints every library with this repository's `.golangci.yml`; a
+  library's own copy is ignored. The config sets
+  `relative-path-mode: gomod` so reported paths are the library's.
+- `scripts/validate.sh` uses the shared lint config (this repository,
+  or the Go module cache in a library; `OSS_REF` picks the version).
 - CodeQL runs on pushes to `main`, pull requests and weekly. It was
   manual-only and had never run.
 - `.golangci.yml` rewritten for the v2 schema with no per-repo values:
@@ -27,8 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `README.md` describes the template and how to use it; the placeholder
   README for new libraries is `README.template.md`.
 - `scripts/github-oss-setup.sh` takes the repository from its argument
-  or the git remote instead of a hard-coded name, requires the `ci-ok`
-  check, and turns on private vulnerability reporting.
+  or the git remote instead of a hard-coded name and turns on private
+  vulnerability reporting.
 - `scripts/validate.sh` runs gofmt and the golangci-lint version CI pins,
   reads the minimum Go version from `go.mod`, and works with macOS grep.
 - `.github/oss_setup.md` is now the repository security settings
