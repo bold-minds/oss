@@ -1,13 +1,3 @@
 module github.com/bold-minds/oss
 
 go 1.24
-
-require (
-	github.com/bold-minds/id v1.0.0
-	github.com/stretchr/testify v1.12.0
-)
-
-require (
-	github.com/oklog/ulid v1.3.1 // indirect
-	gopkg.in/yaml.v3 v3.0.1 // indirect
-)
