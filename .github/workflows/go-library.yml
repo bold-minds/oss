@@ -1,0 +1,253 @@
+# Shared CI for the bold-minds Go libraries, as a reusable workflow.
+#
+# Libraries do not copy this file. Each one has a short
+# .github/workflows/test.yaml that calls it (see template/caller/), so a
+# change here reaches every library on its next run:
+#
+#   jobs:
+#     ci:
+#       uses: bold-minds/oss/.github/workflows/go-library.yml@main
+#       with:
+#         coverage-gist-id: '...'
+#         coverage-floor: 80
+#       secrets:
+#         GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+#
+# The lint job checks out bold-minds/oss at the same commit as this file
+# and uses its .golangci.yml and scripts/readmecheck, so lint rules and
+# the README check also live only here. In bold-minds/oss itself the
+# repository under test is that checkout.
+#
+# - The oldest Go version tested is read from go.mod by actions/setup-go.
+#   It uses the `toolchain` line if go.mod has one, else the `go` line,
+#   so leave `toolchain` out of go.mod if you want the floor tested.
+# - Actions are pinned to full commit SHAs; Dependabot (github-actions
+#   ecosystem in .github/dependabot.yml) keeps the SHAs and the version
+#   comments current.
+# - Branch protection requires the ci-ok job. Called from a job named
+#   `ci`, its check is named "ci / ci-ok".
+name: go-library
+
+on:
+  workflow_call:
+    inputs:
+      coverage-gist-id:
+        description: >-
+          Gist that holds coverage.json for the README coverage badge.
+          Empty skips the badge update. When set, the GIST_TOKEN secret
+          must hold a token with the gist scope.
+        type: string
+        default: ''
+      coverage-floor:
+        description: Minimum total statement coverage, in percent. 0 turns the check off.
+        type: number
+        default: 80
+    secrets:
+      GIST_TOKEN:
+        description: Token with only the gist scope; needed only when coverage-gist-id is set.
+        required: false
+
+# Read-only token for every job. Nothing here writes to the repository;
+# the coverage badge is written to a gist with the GIST_TOKEN secret.
+permissions:
+  contents: read
+
+# One run per branch or pull request. A new push to a pull request
+# cancels the run it supersedes; runs on main are never cancelled, so
+# every commit on main gets a result. Callers set no concurrency of
+# their own.
+concurrency:
+  group: ${{ github.workflow }}-go-library-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GOLANGCI_LINT_VERSION: v2.15.0
+  GOVULNCHECK_VERSION: v1.10.0
+  # Where the lint job checks out bold-minds/oss. The go command skips
+  # directories that start with ".", so ./... never includes it.
+  OSS_DIR: .oss-ci
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "These files need gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go mod tidy
+        run: |
+          go mod tidy
+          if [ -n "$(git status --porcelain -- go.mod go.sum)" ]; then
+            echo "go.mod or go.sum is not tidy; run 'go mod tidy' and commit:"
+            git diff -- go.mod go.sum
+            exit 1
+          fi
+
+      # The commit of bold-minds/oss that holds this workflow file, so a
+      # caller pinned to a tag or SHA gets the matching lint config and
+      # README check. job.workflow_* falls back to main where it is not
+      # available. Skipped when the repository under test is oss itself.
+      - name: Check out the shared lint config and README check
+        if: github.repository != (job.workflow_repository || 'bold-minds/oss')
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository || 'bold-minds/oss' }}
+          ref: ${{ job.workflow_sha || 'main' }}
+          path: ${{ env.OSS_DIR }}
+          persist-credentials: false
+
+      - name: Locate the shared tools
+        id: oss
+        run: |
+          if [ -d "$OSS_DIR" ]; then
+            dir="$GITHUB_WORKSPACE/$OSS_DIR"
+          else
+            dir="$GITHUB_WORKSPACE"
+          fi
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+          if [ -f .golangci.yml ] || [ -f .golangci.yaml ]; then
+            if [ "$dir" != "$GITHUB_WORKSPACE" ]; then
+              echo "::notice::This repository's own golangci-lint config is ignored; CI uses the shared .golangci.yml from bold-minds/oss."
+            fi
+          fi
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: ${{ env.GOLANGCI_LINT_VERSION }}
+          args: --config=${{ steps.oss.outputs.dir }}/.golangci.yml
+
+      # Every complete Go program in README.md must compile against this
+      # module, and print exactly the output block that follows it.
+      # Rules: scripts/README.md in bold-minds/oss.
+      - name: README examples
+        env:
+          OSS_TOOLS: ${{ steps.oss.outputs.dir }}
+        run: go -C "$OSS_TOOLS" run ./scripts/readmecheck "$GITHUB_WORKSPACE"
+
+  test:
+    name: test (${{ matrix.os }}, ${{ matrix.go }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        # "go.mod" = the version go.mod declares (the oldest supported);
+        # "stable" = the latest Go release.
+        go: [go.mod, stable]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      # Fail instead of silently downloading a newer toolchain, so the
+      # go.mod leg really tests the version go.mod declares.
+      GOTOOLCHAIN: local
+      COVERAGE_FLOOR: ${{ inputs.coverage-floor }}
+    defaults:
+      run:
+        # bash on every OS, so quoting and flags behave the same on Windows.
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ matrix.go != 'go.mod' && matrix.go || '' }}
+          go-version-file: ${{ matrix.go == 'go.mod' && 'go.mod' || '' }}
+
+      - name: Build
+        run: go build ./...
+
+      # The race detector runs on Linux only; the other legs run the same
+      # tests without it.
+      - name: Test
+        run: |
+          args=(-count=1 -coverprofile=coverage.out)
+          if [ "$RUNNER_OS" = "Linux" ]; then args+=(-race); fi
+          go test "${args[@]}" ./...
+
+      # Each benchmark runs once (b.N = 1) to prove it compiles and does
+      # not panic. Timings from shared runners are noise, so none are kept.
+      - name: Benchmarks (smoke)
+        run: go test -run='^$' -bench=. -benchtime=1x ./...
+
+      - name: Coverage
+        id: coverage
+        if: runner.os == 'Linux' && matrix.go == 'stable'
+        run: |
+          pct="$(go tool cover -func=coverage.out | awk '/^total:/ { sub(/%/, "", $3); print $3 }')"
+          echo "pct=$pct" >> "$GITHUB_OUTPUT"
+          echo "Total coverage: ${pct}% (floor: ${COVERAGE_FLOOR}%)"
+          awk -v p="$pct" -v f="$COVERAGE_FLOOR" 'BEGIN { exit !(p + 0 >= f + 0) }'
+
+      - name: Update coverage badge
+        if: >-
+          runner.os == 'Linux' && matrix.go == 'stable' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          inputs.coverage-gist-id != ''
+        uses: schneegans/dynamic-badges-action@28b0fa8bdeb46170ac397105ece0c1fe58f68910 # v1.9.0
+        with:
+          auth: ${{ secrets.GIST_TOKEN }}
+          gistID: ${{ inputs.coverage-gist-id }}
+          filename: coverage.json
+          label: coverage
+          message: ${{ steps.coverage.outputs.pct }}%
+          valColorRange: ${{ steps.coverage.outputs.pct }}
+          minColorRange: 50
+          maxColorRange: 95
+
+  vulncheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+
+      # Reports known vulnerabilities in dependencies and the standard
+      # library that the code actually calls.
+      - name: govulncheck
+        run: go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
+
+  # The one check to require in branch protection ("ci / ci-ok" when the
+  # calling job is named ci). A job skipped because a job it needs failed
+  # counts as passing there, so this job runs always() and fails unless
+  # every job it needs succeeded.
+  ci-ok:
+    if: always()
+    needs: [lint, test, vulncheck]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check job results
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != "success" ]; then
+              exit 1
+            fi
+          done

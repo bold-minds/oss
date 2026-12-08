@@ -1,0 +1,8 @@
+# actionlint settings (https://github.com/rhysd/actionlint).
+paths:
+  .github/workflows/go-library.yml:
+    ignore:
+      # job.workflow_repository and job.workflow_sha are documented
+      # (docs.github.com, "Contexts reference", job context) but
+      # actionlint v1.7.12 does not know them yet. Remove this when it does.
+      - 'property "workflow_(repository|sha)" is not defined in object type'
