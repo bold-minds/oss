@@ -188,11 +188,12 @@ checked. The full rules are in [`scripts/README.md`](scripts/README.md#readmeche
 6. Replace the remaining references to this repository: the advisory
    link in `SECURITY.md`, the fork command in `CONTRIBUTING.md`, and
    the import path in the test files. This must print nothing when you
-   are done (the workflows and scripts refer to bold-minds/oss on
-   purpose):
+   are done (`.github/` and `scripts/` refer to bold-minds/oss on
+   purpose: the workflows call it and the scripts and settings checklist
+   describe it):
 
    ```bash
-   git grep -n -w 'bold-minds/oss' -- ':!.github/workflows' ':!scripts'
+   git grep -n -w 'bold-minds/oss' -- ':!.github' ':!scripts'
    ```
 
 7. Empty `CHANGELOG.md` down to its header and an `## [Unreleased]`
