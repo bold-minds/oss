@@ -1,44 +1,36 @@
-package oss
+package oss_test
 
 import (
+	"strings"
 	"testing"
+
+	"github.com/bold-minds/oss"
 )
 
-// BenchmarkExampleFunction demonstrates benchmark testing for functions
-func BenchmarkExampleFunction(b *testing.B) {
-	input := "benchmark test input"
-	b.ResetTimer()
-	
-	for i := 0; i < b.N; i++ {
-		_ = ExampleFunction(input)
-	}
-}
+// Run locally with:
+//
+//	go test -run='^$' -bench=. -benchmem ./...
+//
+// CI runs each benchmark once (-benchtime=1x) to check that it still
+// compiles and does not panic; timings from shared runners are noise.
 
-// BenchmarkExampleStruct_Process demonstrates benchmark testing for methods
-func BenchmarkExampleStruct_Process(b *testing.B) {
-	example := NewExampleStruct("benchmark", 100)
-	b.ResetTimer()
-	
-	for i := 0; i < b.N; i++ {
-		_ = example.Process()
+func BenchmarkSlug(b *testing.B) {
+	cases := []struct {
+		name string
+		in   string
+	}{
+		{name: "short", in: "Hello, World!"},
+		{name: "long", in: strings.Repeat("The Quick Brown Fox -- jumps over 42 lazy dogs. ", 20)},
 	}
-}
 
-// BenchmarkExampleStruct_Validate demonstrates benchmark testing for validation
-func BenchmarkExampleStruct_Validate(b *testing.B) {
-	example := NewExampleStruct("benchmark", 100)
-	b.ResetTimer()
-	
-	for i := 0; i < b.N; i++ {
-		_ = example.Validate()
-	}
-}
-
-// BenchmarkNewExampleStruct demonstrates benchmark testing for constructors
-func BenchmarkNewExampleStruct(b *testing.B) {
-	b.ResetTimer()
-	
-	for i := 0; i < b.N; i++ {
-		_ = NewExampleStruct("benchmark", i)
+	for _, bc := range cases {
+		b.Run(bc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := oss.Slug(bc.in); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }
