@@ -1,0 +1,25 @@
+# CodeQL for a bold-minds Go library. Copy to .github/workflows/codeql.yml
+# unchanged; it has no per-repo values.
+#
+# The job lives in bold-minds/oss (.github/workflows/go-codeql.yml).
+# Keep CodeQL "default setup" turned off in the repository settings, or
+# the upload fails.
+name: codeql
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '17 6 * * 1' # Mondays 06:17 UTC, to catch newly added queries
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  codeql:
+    permissions:
+      contents: read
+      security-events: write # upload results to code scanning
+    uses: bold-minds/oss/.github/workflows/go-codeql.yml@main

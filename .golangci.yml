@@ -1,12 +1,20 @@
 # golangci-lint configuration shared by the bold-minds Go libraries.
 #
-# Copy this file unchanged; it has no per-repo values. Schema: v2
-# (https://golangci-lint.run/usage/configuration/). CI pins the
-# golangci-lint version in .github/workflows/test.yaml; run the same
-# version locally:
+# Libraries do not copy this file. The shared CI workflow
+# (.github/workflows/go-library.yml) checks out bold-minds/oss and runs
+# golangci-lint with --config pointing here, so this file is the only
+# lint configuration CI uses; a .golangci.yml in a library is ignored by
+# CI. Schema: v2 (https://golangci-lint.run/usage/configuration/). CI
+# pins the golangci-lint version in go-library.yml; run the same version
+# locally from a library with scripts/validate.sh, or:
 #
-#   go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run
+#   go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run --config PATH/TO/oss/.golangci.yml
 version: "2"
+
+run:
+  # Report paths relative to the linted module's go.mod, not to this
+  # file, which lives in another checkout when a library is linted.
+  relative-path-mode: gomod
 
 linters:
   # "standard" = errcheck, govet, ineffassign, staticcheck, unused.

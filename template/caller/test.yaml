@@ -1,0 +1,32 @@
+# CI for a bold-minds Go library. Copy to .github/workflows/test.yaml.
+#
+# The jobs live in bold-minds/oss (.github/workflows/go-library.yml):
+# lint (gofmt, go vet, go mod tidy, golangci-lint with the shared
+# config, README examples), tests on Linux/macOS/Windows with the go.mod
+# and stable Go, coverage floor and badge, govulncheck, and ci-ok.
+# Change CI there, not here. Branch protection requires "ci / ci-ok".
+#
+# The only per-repo values are the two inputs under `with:`.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: bold-minds/oss/.github/workflows/go-library.yml@main
+    with:
+      # Gist holding coverage.json for the README badge; '' skips the
+      # badge. GIST_TOKEN_FILE=... scripts/github-oss-setup.sh creates
+      # the gist and prints this id.
+      coverage-gist-id: ''
+      # Minimum total statement coverage, in percent; 0 turns it off.
+      coverage-floor: 80
+    secrets:
+      GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
