@@ -1,6 +1,7 @@
 # oss: Go library template
 
 [![tests](https://github.com/bold-minds/oss/actions/workflows/test.yaml/badge.svg?branch=main)](https://github.com/bold-minds/oss/actions/workflows/test.yaml)
+[![coverage](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/clairevnext/7116a04a1f1438d07e4662e8c70e510b/raw/coverage.json)](https://github.com/bold-minds/oss/actions/workflows/test.yaml)
 [![codeql](https://github.com/bold-minds/oss/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/bold-minds/oss/actions/workflows/codeql.yml)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/bold-minds/oss)](go.mod)
 
